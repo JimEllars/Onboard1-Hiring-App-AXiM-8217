@@ -1,4 +1,5 @@
 import { successResponse, errorResponse, handleOptions, getCorsHeaders } from '../utils/response.js';
+import { constantTimeEqual } from '../utils/timingSafe.js';
 
 export async function onRequestPost({ request, env }) {
   try {
@@ -32,7 +33,7 @@ export async function onRequestPost({ request, env }) {
     const hashArray = Array.from(new Uint8Array(signatureBuffer));
     const expectedSignature = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 
-    if (signature !== expectedSignature) {
+    if (!(await constantTimeEqual(signature, expectedSignature))) {
       return errorResponse("Invalid signature", "UNAUTHORIZED", 401);
     }
 

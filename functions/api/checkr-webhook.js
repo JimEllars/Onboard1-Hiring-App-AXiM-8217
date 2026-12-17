@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { successResponse, errorResponse, handleOptions, getCorsHeaders } from '../utils/response.js';
+import { constantTimeEqual } from '../utils/timingSafe.js';
 
 export async function onRequestOptions({ request }) {
   return handleOptions(request);
@@ -14,13 +15,17 @@ export async function onRequestPost({ request, env }) {
     const aximServiceKey = request.headers.get('X-AXiM-Service-Key');
     const bodyText = await request.text();
 
-    if (!env.CHECKR_WEBHOOK_SECRET && !env.AXIM_SERVICE_KEY) {
-      return errorResponse("Missing webhook secret configuration", "CONFIG_ERROR", 500, headers);
-    }
-
-    const isAuthorizedAxim = aximServiceKey && env.AXIM_SERVICE_KEY && aximServiceKey === env.AXIM_SERVICE_KEY;
+    const isAuthorizedAxim = Boolean(
+      aximServiceKey &&
+      env.AXIM_SERVICE_KEY &&
+      await constantTimeEqual(aximServiceKey, env.AXIM_SERVICE_KEY)
+    );
 
     if (!isAuthorizedAxim) {
+      if (!env.CHECKR_WEBHOOK_SECRET) {
+        return errorResponse("CHECKR_WEBHOOK_SECRET is not configured", "CONFIG_ERROR", 500, headers);
+      }
+
       if (!signature) {
         return errorResponse("Missing signature", "UNAUTHORIZED", 401, headers);
       }
@@ -43,7 +48,7 @@ export async function onRequestPost({ request, env }) {
       const expectedSignatureArray = Array.from(new Uint8Array(expectedSignatureBuffer));
       const expectedSignatureHex = expectedSignatureArray.map(b => b.toString(16).padStart(2, '0')).join('');
 
-      if (signature !== expectedSignatureHex) {
+      if (!(await constantTimeEqual(signature, expectedSignatureHex))) {
         return errorResponse("Invalid signature", "UNAUTHORIZED", 401, headers);
       }
     }
